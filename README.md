@@ -79,12 +79,16 @@ roughly — not exactly — 90/10. Run `REQUESTS=1000 make split` and it tighten
 The Service is ClusterIP, so forward a local port:
 
 ```bash
-kubectl -n app port-forward svc/app 18080:8080     # -> always v1
-kubectl -n app port-forward deploy/app-v2 18081:8080  # -> always v2
+kubectl -n app port-forward deploy/app-v1 18080:8080   # -> always v1
+kubectl -n app port-forward deploy/app-v2 18081:8080   # -> always v2
 ```
 
-Then open `localhost:18080`. Use a high port: 8080 is often already taken on a
-laptop.
+Then open `localhost:18080` and `localhost:18081`. Use high ports: 8080 is
+often already taken on a laptop.
+
+Target the Deployments, not the Service. `port-forward svc/app` is not a load
+balancer — it resolves the Service to its pods, picks **one**, and tunnels to
+that pod for the whole session. Which version you get is arbitrary.
 
 This path bypasses the mesh — see "Why the script curls from a pod" below. For
 the split, use `make split`.
