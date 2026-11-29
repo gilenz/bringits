@@ -75,6 +75,13 @@ spec:
             failureThreshold: {{ $root.Values.probes.readiness.failureThreshold }}
           resources:
             {{- toYaml $root.Values.resources | nindent 12 }}
+          volumeMounts:
+            # The root filesystem is read-only (see securityContext below), but
+            # gunicorn needs somewhere writable for its worker heartbeat files,
+            # and Python's tempfile module refuses to start without a usable
+            # temp dir. An emptyDir gives exactly that and nothing more.
+            - name: tmp
+              mountPath: /tmp
           securityContext:
             # Defence in depth. The image already sets USER 10001; this makes
             # the kubelet refuse to start the container if that ever changes.
@@ -83,4 +90,10 @@ spec:
             readOnlyRootFilesystem: true
             capabilities:
               drop: ["ALL"]
+      volumes:
+        # emptyDir: a directory created empty when the pod starts and deleted
+        # when it stops. Lives on the node, not in the image, so the container
+        # filesystem itself stays read-only.
+        - name: tmp
+          emptyDir: {}
 {{- end }}

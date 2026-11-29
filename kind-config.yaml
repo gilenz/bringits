@@ -1,0 +1,9 @@
+# kind = Kubernetes IN Docker: each "node" is a container on your laptop.
+kind: Cluster
+apiVersion: kind.x-k8s.io/v1alpha4
+name: istio-demo
+nodes:
+  # One control-plane node is plenty. Istio's control plane (istiod) and both
+  # app Deployments schedule onto it. Extra workers would only cost RAM --
+  # relevant here because Docker Desktop is capped at 8GB on this machine.
+  - role: control-plane
