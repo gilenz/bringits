@@ -71,6 +71,21 @@ environment variable, which `GET /` returns.
 The split is weighted-random per request, not a quota, so 100 requests give
 roughly — not exactly — 90/10. Run `REQUESTS=1000 make split` and it tightens.
 
+## Reaching the app from a browser
+
+The Service is ClusterIP, so forward a local port:
+
+```bash
+kubectl -n app port-forward svc/app 18080:8080     # -> always v1
+kubectl -n app port-forward deploy/app-v2 18081:8080  # -> always v2
+```
+
+Then open `localhost:18080`. Use a high port: 8080 is often already taken on a
+laptop.
+
+This path bypasses the mesh — see "Why the script curls from a pod" below. For
+the split, use `make split`.
+
 ## Endpoints
 
 | Path | Purpose |
@@ -139,8 +154,18 @@ make split
 
 A VirtualService is applied by the **client's** Envoy sidecar. `scripts/traffic-split.sh`
 runs its loop in a pod inside namespace `app`, so that pod has a sidecar and the
-rule applies. A `kubectl port-forward` from your host has no sidecar in the path
-and would show roughly 50/50 — the single most common way to get this wrong.
+rule applies.
+
+`kubectl port-forward` tunnels from your laptop through the API server straight
+into one pod. No sidecar sits in that path, so Istio's routing is never
+consulted and you always get whichever pod the forward attached to. The split
+exists only where a sidecar is in the path — which is exactly why the exercise
+asks for the requests to come from a pod inside the mesh.
+
+| path | goes through | result |
+|---|---|---|
+| `port-forward svc/app` | API server → one pod | always the same version |
+| in-mesh pod → `http://app:8080` | client sidecar → Istio routing | ~90/10 |
 
 ## How mTLS works
 
