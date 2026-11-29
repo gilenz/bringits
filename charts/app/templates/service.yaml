@@ -1,0 +1,23 @@
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ .Values.service.name }}
+  labels:
+    {{- include "app.labels" . | nindent 4 }}
+spec:
+  type: ClusterIP
+  selector:
+    # Note what is NOT here: no version label. This Service deliberately
+    # selects the pods of BOTH Deployments, so "app" is one logical service
+    # with two subsets behind it. The split between them is Istio's job, not
+    # the Service's -- a plain Service would round-robin ~50/50.
+    {{- include "app.selectorLabels" . | nindent 4 }}
+  ports:
+    - name: http
+      # Istio routes on the port NAME (or appProtocol). A port named "http"
+      # tells the sidecar to treat this as HTTP/1.1 and so to apply
+      # layer-7 rules like weighted routing. Name it wrongly and Istio falls
+      # back to plain TCP and the 90/10 split silently stops working.
+      port: {{ .Values.service.port }}
+      targetPort: http
+      protocol: TCP

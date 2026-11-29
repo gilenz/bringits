@@ -1,0 +1,72 @@
+# Every value the templates read lives here. Nothing is hardcoded in a
+# template that an operator might reasonably want to change.
+
+image:
+  repository: app
+  tag: dev
+  # IfNotPresent, not Always: the image is side-loaded into kind with
+  # `kind load docker-image` and exists only on the nodes. Always would make
+  # the kubelet try to pull it from a registry and fail with ErrImagePull.
+  pullPolicy: IfNotPresent
+
+# Port the Flask/gunicorn process listens on inside the container.
+containerPort: 8080
+
+service:
+  # The Service name is also the DNS name inside the cluster ("app") and the
+  # host the Istio VirtualService and DestinationRule match on. Keep in sync.
+  name: app
+  port: 8080
+
+serviceAccount:
+  # Istio derives each workload's mTLS identity from its ServiceAccount, so
+  # both versions deliberately share one: they are the same application.
+  name: app
+
+# The single source of truth for "how many copies of this app exist".
+# deployment.yaml ranges over this list to produce one Deployment each, and
+# virtualservice.yaml ranges over the same list to produce the route weights.
+# Adding a v3 here would create its Deployment and its route in one edit.
+versions:
+  - name: v1
+    replicas: 1
+    weight: 90
+  - name: v2
+    replicas: 1
+    weight: 10
+
+resources:
+  # requests: what the scheduler reserves. A pod is only placed on a node
+  #   with this much free, and this is what it is guaranteed.
+  # limits: the hard ceiling. Over the memory limit the container is OOM-killed;
+  #   over the CPU limit it is throttled, not killed.
+  requests:
+    cpu: 50m
+    memory: 64Mi
+  limits:
+    cpu: 200m
+    memory: 128Mi
+
+probes:
+  liveness:
+    # Fails -> kubelet restarts the container.
+    path: /health
+    initialDelaySeconds: 3
+    periodSeconds: 10
+    timeoutSeconds: 2
+    failureThreshold: 3
+  readiness:
+    # Fails -> pod is removed from Service endpoints, but NOT restarted.
+    path: /ready
+    initialDelaySeconds: 2
+    periodSeconds: 5
+    timeoutSeconds: 2
+    failureThreshold: 3
+
+istio:
+  # Set false to install the plain-Kubernetes half of this chart on a cluster
+  # that has no Istio CRDs registered.
+  enabled: true
+  # STRICT: the sidecar refuses plaintext connections outright.
+  # PERMISSIVE (the Istio default) accepts both, which is the migration mode.
+  mtlsMode: STRICT

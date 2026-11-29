@@ -1,0 +1,26 @@
+{{- if .Values.istio.enabled }}
+apiVersion: networking.istio.io/v1
+kind: VirtualService
+metadata:
+  name: {{ .Values.service.name }}
+  labels:
+    {{- include "app.labels" . | nindent 4 }}
+spec:
+  # Which incoming traffic this applies to: anything addressed to "app"
+  # from inside the mesh. This is why the traffic script must curl from a
+  # pod WITH a sidecar -- a request from your laptop never passes through a
+  # proxy that knows about this rule, so it would get ~50/50 instead.
+  hosts:
+    - {{ .Values.service.name }}
+  http:
+    - route:
+        {{- range .Values.versions }}
+        - destination:
+            host: {{ $.Values.service.name }}
+            # Must match a subset name in the DestinationRule.
+            subset: {{ .name }}
+          # Weights are a percentage split and must total 100.
+          # 90 to v1, 10 to v2 -- a canary release.
+          weight: {{ .weight }}
+        {{- end }}
+{{- end }}

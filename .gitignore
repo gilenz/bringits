@@ -1,0 +1,14 @@
+# Downloaded tool binaries (istioctl); never committed.
+bin/
+istio-*/
+
+# Python
+__pycache__/
+*.pyc
+.venv/
+
+# Helm packaging output
+*.tgz
+
+# macOS
+.DS_Store

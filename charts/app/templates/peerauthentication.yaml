@@ -1,0 +1,21 @@
+{{- if .Values.istio.enabled }}
+apiVersion: security.istio.io/v1
+kind: PeerAuthentication
+metadata:
+  # Named "default" and carrying NO selector -- that combination is what makes
+  # this policy apply to every workload in the namespace it is installed in.
+  # Add a spec.selector and it would narrow to matching pods only.
+  name: default
+  labels:
+    {{- include "app.labels" . | nindent 4 }}
+spec:
+  mtls:
+    # STRICT: sidecars accept mutual-TLS connections only; plaintext from
+    # anywhere, in or out of the mesh, is refused at the proxy before it ever
+    # reaches the Flask process.
+    #
+    # The app itself still listens on plain HTTP :8080 and knows nothing about
+    # TLS. The sidecar terminates mTLS and forwards over localhost. That is
+    # the whole point of a mesh: encryption without touching application code.
+    mode: {{ .Values.istio.mtlsMode }}
+{{- end }}

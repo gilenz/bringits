@@ -1,0 +1,13 @@
+{{ .Chart.Name }} installed in namespace {{ .Release.Namespace }}.
+
+Deployments:
+{{- range .Values.versions }}
+  app-{{ .name }}  (replicas: {{ .replicas }}, traffic weight: {{ .weight }}%)
+{{- end }}
+{{- if .Values.istio.enabled }}
+mTLS: {{ .Values.istio.mtlsMode }} (namespace-wide)
+{{- end }}
+
+Check it:
+  kubectl get deploy -n {{ .Release.Namespace }}
+  make split

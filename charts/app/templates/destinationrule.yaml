@@ -1,0 +1,21 @@
+{{- if .Values.istio.enabled }}
+apiVersion: networking.istio.io/v1
+kind: DestinationRule
+metadata:
+  name: {{ .Values.service.name }}
+  labels:
+    {{- include "app.labels" . | nindent 4 }}
+spec:
+  # The Service this rule describes. Short name resolves within this namespace.
+  host: {{ .Values.service.name }}
+  # Subsets NAME the groups of pods behind that one Service, by pod label.
+  # Without this, a VirtualService has nothing to point its weights at --
+  # "subset: v1" is a reference to a name defined right here.
+  subsets:
+    {{- range .Values.versions }}
+    - name: {{ .name }}
+      labels:
+        # Matches the pod template label set in deployment.yaml.
+        version: {{ .name }}
+    {{- end }}
+{{- end }}

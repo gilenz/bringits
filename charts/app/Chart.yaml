@@ -1,0 +1,9 @@
+apiVersion: v2
+name: app
+description: Tiny Flask service deployed twice (v1/v2) behind an Istio 90/10 traffic split.
+type: application
+# version: the version of this chart. Bump when the templates change.
+version: 0.1.0
+# appVersion: the version of the software being deployed. Quoted because
+# otherwise YAML would read 1.0 as the number 1.0 and drop the trailing zero.
+appVersion: "1.0.0"

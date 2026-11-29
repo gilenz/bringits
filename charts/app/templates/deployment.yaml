@@ -1,0 +1,86 @@
+{{/*
+One Deployment per entry in .Values.versions.
+
+`range` rebinds the dot (.) to the current list item, so inside the loop
+`.name` is "v1"/"v2" -- but `.Values` and `.Chart` are NOT reachable. That is
+why the loop starts by saving the root context as $root.
+*/}}
+{{- $root := . -}}
+{{- range .Values.versions }}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  # Renders literally as app-v1 and app-v2.
+  # Deliberately NOT prefixed with the Helm release name: the exercise says
+  # the reviewer will run commands against these exact names, so nothing about
+  # how the chart is installed may be allowed to change them.
+  # (Go templating is evaluated inside YAML comments too, so writing the
+  # release-name expression here as an example would actually execute it.)
+  name: {{ $root.Values.service.name }}-{{ .name }}
+  labels:
+    {{- include "app.labels" $root | nindent 4 }}
+    {{- include "app.selectorLabels" $root | nindent 4 }}
+    version: {{ .name }}
+spec:
+  replicas: {{ .replicas }}
+  selector:
+    matchLabels:
+      {{- include "app.selectorLabels" $root | nindent 6 }}
+      # Both app: app AND version: vN. Without the version label here, each
+      # Deployment's ReplicaSet would try to adopt the other's pods.
+      version: {{ .name }}
+  template:
+    metadata:
+      labels:
+        {{- include "app.selectorLabels" $root | nindent 8 }}
+        # The pod label the Istio DestinationRule subsets select on. This is
+        # the link between "which Deployment" and "which 90/10 bucket".
+        version: {{ .name }}
+      annotations:
+        # Force a rollout when values change even if the image tag did not.
+        checksum/values: {{ $root.Values | toYaml | sha256sum }}
+    spec:
+      serviceAccountName: {{ $root.Values.serviceAccount.name }}
+      containers:
+        - name: app
+          image: "{{ $root.Values.image.repository }}:{{ $root.Values.image.tag }}"
+          imagePullPolicy: {{ $root.Values.image.pullPolicy }}
+          ports:
+            - name: http
+              containerPort: {{ $root.Values.containerPort }}
+          env:
+            # The ONLY difference between app-v1 and app-v2. Same image,
+            # different env var -- which is what the exercise asks for.
+            - name: VERSION
+              value: {{ .name | quote }}
+          livenessProbe:
+            # Fails -> the kubelet restarts this container.
+            httpGet:
+              path: {{ $root.Values.probes.liveness.path }}
+              port: http
+            initialDelaySeconds: {{ $root.Values.probes.liveness.initialDelaySeconds }}
+            periodSeconds: {{ $root.Values.probes.liveness.periodSeconds }}
+            timeoutSeconds: {{ $root.Values.probes.liveness.timeoutSeconds }}
+            failureThreshold: {{ $root.Values.probes.liveness.failureThreshold }}
+          readinessProbe:
+            # Fails -> the pod is pulled out of the Service endpoints but is
+            # left running. This is what makes a rollout wait for a new pod.
+            httpGet:
+              path: {{ $root.Values.probes.readiness.path }}
+              port: http
+            initialDelaySeconds: {{ $root.Values.probes.readiness.initialDelaySeconds }}
+            periodSeconds: {{ $root.Values.probes.readiness.periodSeconds }}
+            timeoutSeconds: {{ $root.Values.probes.readiness.timeoutSeconds }}
+            failureThreshold: {{ $root.Values.probes.readiness.failureThreshold }}
+          resources:
+            {{- toYaml $root.Values.resources | nindent 12 }}
+          securityContext:
+            # Defence in depth. The image already sets USER 10001; this makes
+            # the kubelet refuse to start the container if that ever changes.
+            runAsNonRoot: true
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+{{- end }}
