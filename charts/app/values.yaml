@@ -24,14 +24,20 @@ serviceAccount:
   name: app
 
 # The single source of truth for "how many copies of this app exist".
-# deployment.yaml ranges over this list to produce one Deployment each, and
-# virtualservice.yaml ranges over the same list to produce the route weights.
+# deployment.yaml ranges over this map to produce one Deployment each, and
+# virtualservice.yaml ranges over the same map to produce the route weights.
 # Adding a v3 here would create its Deployment and its route in one edit.
+#
+# A MAP, not a list, so a single field can be overridden on the command line:
+#   --set versions.v1.weight=50
+# With a list, `--set versions[0].weight=50` REPLACES the whole element and
+# silently drops the other keys, rendering a Deployment named "app-".
+# Helm ranges over map keys in sorted order, so v1 is always emitted before v2.
 versions:
-  - name: v1
+  v1:
     replicas: 1
     weight: 90
-  - name: v2
+  v2:
     replicas: 1
     weight: 10
 

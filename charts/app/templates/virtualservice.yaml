@@ -14,13 +14,13 @@ spec:
     - {{ .Values.service.name }}
   http:
     - route:
-        {{- range .Values.versions }}
+        {{- range $name, $v := .Values.versions }}
         - destination:
             host: {{ $.Values.service.name }}
             # Must match a subset name in the DestinationRule.
-            subset: {{ .name }}
+            subset: {{ $name }}
           # Weights are a percentage split and must total 100.
           # 90 to v1, 10 to v2 -- a canary release.
-          weight: {{ .weight }}
+          weight: {{ $v.weight }}
         {{- end }}
 {{- end }}

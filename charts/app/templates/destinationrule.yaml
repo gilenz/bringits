@@ -12,10 +12,10 @@ spec:
   # Without this, a VirtualService has nothing to point its weights at --
   # "subset: v1" is a reference to a name defined right here.
   subsets:
-    {{- range .Values.versions }}
-    - name: {{ .name }}
+    {{- range $name, $v := .Values.versions }}
+    - name: {{ $name }}
       labels:
         # Matches the pod template label set in deployment.yaml.
-        version: {{ .name }}
+        version: {{ $name }}
     {{- end }}
 {{- end }}

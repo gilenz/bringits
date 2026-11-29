@@ -1,5 +1,7 @@
 # app — Istio 90/10 canary on kind
 
+[![ci](https://github.com/gilenz/brigits/actions/workflows/ci.yml/badge.svg)](https://github.com/gilenz/brigits/actions/workflows/ci.yml)
+
 A tiny Flask service deployed twice from one image, behind an Istio sidecar-mode
 mesh with a 90/10 traffic split and namespace-wide STRICT mTLS. Everything runs
 locally in Docker. Nothing is pushed to a registry, nothing costs money, and
@@ -8,6 +10,7 @@ there are no secrets or keys in this repo.
 ```
 make up      # create cluster, build image, install Istio + chart, verify
 make split   # 100 requests from inside the mesh, counted per version
+make test    # 300 requests, asserted -- fails if the split is broken
 make down    # delete everything
 ```
 
@@ -138,16 +141,27 @@ Both the Deployments and the route weights are generated from a single list in
 
 ```yaml
 versions:
-  - { name: v1, replicas: 1, weight: 90 }
-  - { name: v2, replicas: 1, weight: 10 }
+  v1: { replicas: 1, weight: 90 }
+  v2: { replicas: 1, weight: 10 }
 ```
 
 Change it to 50/50 and re-apply:
 
 ```bash
 helm upgrade app charts/app -n app \
-  --set versions[0].weight=50 --set versions[1].weight=50
+  --set versions.v1.weight=50 --set versions.v2.weight=50
 make split
+```
+
+`versions` is a **map**, not a list, specifically so that works. With a list,
+`--set versions[0].weight=50` replaces the whole element and silently drops
+`name` and `replicas`, producing a Deployment named `app-`.
+
+To go back to the chart defaults, `--reset-values` is required — `helm upgrade`
+carries the previous release's overrides forward otherwise:
+
+```bash
+helm upgrade app charts/app -n app --reset-values
 ```
 
 ### Why the script curls from a pod, not from your laptop
@@ -179,6 +193,29 @@ mesh: encryption and workload identity without touching application code.
 
 `make mtls-verify` proves it three ways: shows the policy, succeeds from inside
 the mesh, then fails a plaintext curl from a pod in an unlabelled namespace.
+
+## CI
+
+`.github/workflows/ci.yml` runs on every push and pull request, so you do not
+have to take this README's word for any of it.
+
+**lint** — `shellcheck` on every script, `hadolint` on the Dockerfile,
+`helm lint`, the rendered manifests validated against the Kubernetes and Istio
+schemas with `kubeconform --strict`, and an assertion that `app-v1` / `app-v2`
+still render literally under a deliberately odd release name.
+
+**end-to-end** — on a clean `ubuntu-latest` runner: `make up`, then `make test`,
+then `make mtls-verify`, then `make down`. `make up` is run unmodified; that is
+the point of the job.
+
+`make test` sends 300 requests and asserts that both versions are reachable and
+that v1 receives more than v2. It deliberately does **not** assert exactly
+90/10 — the weight is a per-request probability, not a quota, so an equality
+check would be a flaky test. It fails loudly if the split is inverted, missing,
+or bypassed.
+
+Free: GitHub Actions has unlimited minutes on public repositories, and every
+resource is ephemeral and local to the runner.
 
 ## Notes and deliberate choices
 

@@ -38,3 +38,17 @@ incluster_curl() {
   kubectl -n "${NAMESPACE}" exec "${CURL_POD}" -c "${CURL_POD}" -- \
     curl -s --max-time 5 "$@"
 }
+
+# Send N requests to http://<service>:<port>/ from inside the mesh and echo one
+# version string per line.
+#
+# One `kubectl exec` for the whole loop, not one per request: each exec opens a
+# websocket to the API server and costs ~100ms, so 100 of them would take ~30s.
+# Looping inside the pod keeps it to about a second.
+#
+# The loop body is plain `sh` -- curlimages/curl has no bash.
+send_requests() {
+  local count="$1" service="$2" port="$3"
+  kubectl -n "${NAMESPACE}" exec "${CURL_POD}" -c "${CURL_POD}" -- \
+    sh -c "i=0; while [ \$i -lt ${count} ]; do curl -s --max-time 5 http://${service}:${port}/; i=\$((i+1)); done"
+}

@@ -1,12 +1,12 @@
 {{/*
 One Deployment per entry in .Values.versions.
 
-`range` rebinds the dot (.) to the current list item, so inside the loop
-`.name` is "v1"/"v2" -- but `.Values` and `.Chart` are NOT reachable. That is
-why the loop starts by saving the root context as $root.
+Two-variable `range` over a map binds the key to $name and the value to $v.
+Inside the loop the dot (.) is rebound to the map value, so `.Values` and
+`.Chart` are NOT reachable -- hence saving the root context as $root first.
 */}}
 {{- $root := . -}}
-{{- range .Values.versions }}
+{{- range $name, $v := .Values.versions }}
 ---
 apiVersion: apps/v1
 kind: Deployment
@@ -17,26 +17,26 @@ metadata:
   # how the chart is installed may be allowed to change them.
   # (Go templating is evaluated inside YAML comments too, so writing the
   # release-name expression here as an example would actually execute it.)
-  name: {{ $root.Values.service.name }}-{{ .name }}
+  name: {{ $root.Values.service.name }}-{{ $name }}
   labels:
     {{- include "app.labels" $root | nindent 4 }}
     {{- include "app.selectorLabels" $root | nindent 4 }}
-    version: {{ .name }}
+    version: {{ $name }}
 spec:
-  replicas: {{ .replicas }}
+  replicas: {{ $v.replicas }}
   selector:
     matchLabels:
       {{- include "app.selectorLabels" $root | nindent 6 }}
       # Both app: app AND version: vN. Without the version label here, each
       # Deployment's ReplicaSet would try to adopt the other's pods.
-      version: {{ .name }}
+      version: {{ $name }}
   template:
     metadata:
       labels:
         {{- include "app.selectorLabels" $root | nindent 8 }}
         # The pod label the Istio DestinationRule subsets select on. This is
         # the link between "which Deployment" and "which 90/10 bucket".
-        version: {{ .name }}
+        version: {{ $name }}
       annotations:
         # Force a rollout when values change even if the image tag did not.
         checksum/values: {{ $root.Values | toYaml | sha256sum }}
@@ -53,7 +53,7 @@ spec:
             # The ONLY difference between app-v1 and app-v2. Same image,
             # different env var -- which is what the exercise asks for.
             - name: VERSION
-              value: {{ .name | quote }}
+              value: {{ $name | quote }}
           livenessProbe:
             # Fails -> the kubelet restarts this container.
             httpGet:

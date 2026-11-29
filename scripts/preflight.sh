@@ -38,15 +38,29 @@ if ! docker info >/dev/null 2>&1; then
 fi
 
 # --- kind --------------------------------------------------------------------
+# macOS: Homebrew. Linux (including CI runners, which have no Homebrew):
+# download the release binary into ./bin, the same way istioctl is fetched below.
 if ! have kind; then
-  echo "kind not found; installing with Homebrew..."
-  if ! have brew; then
-    echo "ERROR: kind is missing and Homebrew is not installed." >&2
-    echo "Install kind manually: https://kind.sigs.k8s.io/docs/user/quick-start/" >&2
-    exit 1
+  KIND_VERSION="${KIND_VERSION:-v0.33.0}"
+  if have brew; then
+    echo "kind not found; installing with Homebrew..."
+    # Quiet and deterministic: no auto-update, no hint banners.
+    HOMEBREW_NO_AUTO_UPDATE=1 HOMEBREW_NO_ENV_HINTS=1 brew install kind
+  else
+    echo "kind not found; downloading ${KIND_VERSION} into ./bin ..."
+    kind_os="$(uname -s | tr '[:upper:]' '[:lower:]')"   # darwin | linux
+    kind_arch="$(uname -m)"
+    case "${kind_arch}" in
+      x86_64)  kind_arch="amd64" ;;
+      aarch64) kind_arch="arm64" ;;
+    esac
+    curl -fsSL -o "${BIN_DIR}/kind" \
+      "https://github.com/kubernetes-sigs/kind/releases/download/${KIND_VERSION}/kind-${kind_os}-${kind_arch}"
+    chmod +x "${BIN_DIR}/kind"
+    # The Makefile puts ./bin first on PATH, but this script may also be run
+    # directly, so make the new binary visible to the version report below.
+    PATH="${BIN_DIR}:${PATH}"
   fi
-  # Quiet and deterministic: no auto-update, no hint banners.
-  HOMEBREW_NO_AUTO_UPDATE=1 HOMEBREW_NO_ENV_HINTS=1 brew install kind
 fi
 
 # --- istioctl ----------------------------------------------------------------

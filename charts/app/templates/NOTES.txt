@@ -1,8 +1,8 @@
 {{ .Chart.Name }} installed in namespace {{ .Release.Namespace }}.
 
 Deployments:
-{{- range .Values.versions }}
-  app-{{ .name }}  (replicas: {{ .replicas }}, traffic weight: {{ .weight }}%)
+{{- range $name, $v := .Values.versions }}
+  app-{{ $name }}  (replicas: {{ $v.replicas }}, traffic weight: {{ $v.weight }}%)
 {{- end }}
 {{- if .Values.istio.enabled }}
 mTLS: {{ .Values.istio.mtlsMode }} (namespace-wide)

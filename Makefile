@@ -15,13 +15,15 @@ RELEASE      ?= app
 IMAGE        ?= app
 TAG          ?= dev
 REQUESTS     ?= 100
+# Larger sample for the asserted test, so an unlucky run cannot fail it.
+SPLIT_TEST_REQUESTS ?= 300
 
 # Put the locally downloaded istioctl ahead of anything system-wide.
 export PATH := $(CURDIR)/bin:$(PATH)
 
 # Targets that are commands, not files. Without this, a file named "up" in the
 # repo would make `make up` say "nothing to be done".
-.PHONY: up down preflight cluster build load istio install verify smoke split mtls-verify status logs clean
+.PHONY: up down preflight cluster build load istio install verify smoke split test mtls-verify status logs clean
 
 ## up: create everything and check the service answers
 up: preflight cluster build load istio install verify smoke
@@ -106,6 +108,10 @@ smoke:
 ## split: send $(REQUESTS) requests from an in-mesh pod, print count per version
 split:
 	@REQUESTS=$(REQUESTS) scripts/traffic-split.sh
+
+## test: assert the traffic split actually works (used by CI)
+test:
+	@REQUESTS=$(SPLIT_TEST_REQUESTS) scripts/assert-split.sh
 
 ## mtls-verify: prove STRICT mTLS is on and that plaintext is refused
 mtls-verify:

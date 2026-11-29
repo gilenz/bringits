@@ -1,0 +1,119 @@
+# Builds the image, creates a kind cluster, installs Istio and the chart, then
+# asserts the traffic split and mTLS actually work -- on a clean machine that is
+# not the author's laptop.
+#
+# Free: GitHub Actions has unlimited minutes for public repositories, and every
+# resource here is ephemeral and local to the runner.
+name: ci
+
+on:
+  push:
+    branches: [master]
+  pull_request:
+  # Adds a "Run workflow" button, so a green run can be triggered on demand.
+  workflow_dispatch:
+
+# Cancel an in-progress run when a newer commit is pushed to the same branch.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  # The workflow only reads the repo. Least privilege: no write scopes at all.
+  contents: read
+
+jobs:
+  lint:
+    name: lint
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Lint shell scripts
+        # Catches portability bugs like bash-4-only syntax, which this repo has
+        # already been bitten by on macOS bash 3.2.
+        run: shellcheck scripts/*.sh
+
+      - name: Lint Dockerfile
+        uses: hadolint/hadolint-action@v3.1.0
+        with:
+          dockerfile: app/Dockerfile
+
+      - name: Check Python syntax
+        run: python3 -m py_compile app/app.py
+
+      - name: Lint Helm chart
+        run: helm lint charts/app
+
+      - name: Render chart and validate against the Kubernetes schemas
+        run: |
+          helm template ci charts/app --namespace app > /tmp/rendered.yaml
+          # Istio CRDs are not in the stock schema set, so fetch their schemas too.
+          # --strict rejects unknown fields -- the typo class of bug.
+          curl -fsSL -o /tmp/kubeconform.tar.gz \
+            https://github.com/yannh/kubeconform/releases/download/v0.6.7/kubeconform-linux-amd64.tar.gz
+          tar -xzf /tmp/kubeconform.tar.gz -C /tmp kubeconform
+          /tmp/kubeconform -strict -summary \
+            -schema-location default \
+            -schema-location 'https://raw.githubusercontent.com/datreeio/CRDs-catalog/main/{{.Group}}/{{.ResourceKind}}_{{.ResourceAPIVersion}}.json' \
+            /tmp/rendered.yaml
+
+      - name: Assert the Deployment names are literal
+        # The exercise says the reviewer will run commands against these exact
+        # names, so this guards against anyone reintroducing a release-name
+        # prefix. Rendered under a deliberately odd release name.
+        run: |
+          helm template some-random-release charts/app --namespace app \
+            | grep -qE '^  name: app-v1$'
+          helm template some-random-release charts/app --namespace app \
+            | grep -qE '^  name: app-v2$'
+          echo "app-v1 and app-v2 render literally"
+
+  e2e:
+    name: end-to-end on kind
+    runs-on: ubuntu-latest
+    # A hung `helm --wait` must not hold a runner open indefinitely.
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+
+      # The whole point: the single documented command, run unmodified.
+      # docker, kubectl and helm are preinstalled on ubuntu-latest; preflight.sh
+      # fetches kind and istioctl into ./bin.
+      - name: make up
+        run: make up
+
+      - name: Assert the traffic split
+        run: make test
+
+      - name: Assert STRICT mTLS
+        run: make mtls-verify
+
+      - name: Collect diagnostics
+        # Only on failure, and never aborts the job itself -- a red run without
+        # logs is very hard to debug after the runner is gone.
+        if: failure()
+        run: |
+          mkdir -p /tmp/diag
+          kubectl get all -A                        > /tmp/diag/all.txt 2>&1 || true
+          kubectl -n app describe pods              > /tmp/diag/describe.txt 2>&1 || true
+          kubectl -n app logs -l app=app -c app --tail=200 \
+                                                    > /tmp/diag/app-logs.txt 2>&1 || true
+          kubectl -n app get peerauthentication,destinationrule,virtualservice -o yaml \
+                                                    > /tmp/diag/istio-objects.txt 2>&1 || true
+          ./bin/istioctl proxy-status               > /tmp/diag/proxy-status.txt 2>&1 || true
+
+      - name: Upload diagnostics
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: diagnostics
+          path: /tmp/diag
+
+      - name: Tear down
+        # always(): runs on success, failure and cancellation. The runner is
+        # discarded anyway, but this proves `make down` works and keeps the
+        # teardown path exercised on every run.
+        if: always()
+        run: make down
