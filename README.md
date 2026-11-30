@@ -1,6 +1,7 @@
 # app — Istio 90/10 canary on kind
 
 [![ci](https://github.com/gilenz/brigits/actions/workflows/ci.yml/badge.svg)](https://github.com/gilenz/brigits/actions/workflows/ci.yml)
+[![quality gate](https://sonarcloud.io/api/project_badges/measure?project=gilenz-labs_brigits&metric=alert_status)](https://sonarcloud.io/summary/new_code?id=gilenz-labs_brigits)
 
 A tiny Flask service deployed twice from one image, behind an Istio sidecar-mode
 mesh with a 90/10 traffic split and namespace-wide STRICT mTLS. Everything runs
@@ -218,8 +219,18 @@ that v1 receives more than v2. It deliberately does **not** assert exactly
 check would be a flaky test. It fails loudly if the split is inverted, missing,
 or bypassed.
 
-Free: GitHub Actions has unlimited minutes on public repositories, and every
-resource is ephemeral and local to the runner.
+**static analysis** — SonarCloud scans `app/`, `charts/` and `scripts/` on every
+push. As well as the Python, it applies its IaC rules to the Dockerfile and the
+Kubernetes manifests. The job fails if the quality gate fails, so this is a gate
+rather than a report.
+
+The `SONAR_TOKEN` lives as a GitHub Actions secret and is injected at run time —
+it is never committed, in keeping with the no-secrets-in-the-repo rule. The job
+is skipped on pull requests from forks, which by design receive no secrets.
+
+Free: GitHub Actions has unlimited minutes on public repositories, SonarCloud is
+free for public projects, and every resource is ephemeral and local to the
+runner.
 
 ## Notes and deliberate choices
 

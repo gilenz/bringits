@@ -70,6 +70,37 @@ jobs:
             | grep -qE '^  name: app-v2$'
           echo "app-v1 and app-v2 render literally"
 
+  sonar:
+    name: static analysis
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    # A pull request from a fork gets no repository secrets, so SONAR_TOKEN
+    # would be empty and the scan would fail for a reason unrelated to the code.
+    # Skip the job in that case rather than report a misleading red run.
+    if: >-
+      github.event_name != 'pull_request' ||
+      github.event.pull_request.head.repo.full_name == github.repository
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          # Sonar uses git history to attribute issues and to work out which
+          # code counts as "new". The default shallow clone degrades both.
+          fetch-depth: 0
+
+      - name: SonarCloud scan
+        uses: SonarSource/sonarqube-scan-action@v4
+        env:
+          # Never in the repo -- a GitHub Actions secret, injected at run time.
+          SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
+
+      - name: Quality gate
+        # Fails the job if the project's quality gate fails. Without this the
+        # scan would only report, and a check that cannot fail is decoration.
+        uses: SonarSource/sonarqube-quality-gate-action@v1
+        timeout-minutes: 5
+        env:
+          SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
+
   e2e:
     name: end-to-end on kind
     runs-on: ubuntu-latest
