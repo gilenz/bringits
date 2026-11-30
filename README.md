@@ -1,7 +1,7 @@
 # app — Istio 90/10 canary on kind
 
-[![ci](https://github.com/gilenz/brigits/actions/workflows/ci.yml/badge.svg)](https://github.com/gilenz/brigits/actions/workflows/ci.yml)
-[![quality gate](https://sonarcloud.io/api/project_badges/measure?project=gilenz-labs_brigits&metric=alert_status)](https://sonarcloud.io/summary/new_code?id=gilenz-labs_brigits)
+[![ci](https://github.com/gilenz/bringits/actions/workflows/ci.yml/badge.svg)](https://github.com/gilenz/bringits/actions/workflows/ci.yml)
+[![quality gate](https://sonarcloud.io/api/project_badges/measure?project=gilenz-labs_bringits&metric=alert_status)](https://sonarcloud.io/summary/new_code?id=gilenz-labs_bringits)
 
 A tiny Flask service deployed twice from one image, behind an Istio sidecar-mode
 mesh with a 90/10 traffic split and namespace-wide STRICT mTLS. Everything runs
@@ -30,8 +30,8 @@ Docker Desktop should have at least ~4GB of memory available.
 ## Quick start
 
 ```bash
-git clone https://github.com/gilenz/brigits.git
-cd brigits
+git clone https://github.com/gilenz/bringits.git
+cd bringits
 make up
 ```
 
