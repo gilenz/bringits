@@ -103,6 +103,21 @@ jobs:
 
   e2e:
     name: end-to-end on kind
+    # Gate the expensive job behind the cheap ones. lint takes ~30s and sonar
+    # ~1m; e2e takes ~5m and spins up a cluster. If the code does not pass
+    # static analysis there is no point building a cluster to run it.
+    # A failure in either dependency leaves this job "skipped", not "failed",
+    # so the run summary points at the real cause.
+    needs: [lint, sonar]
+    # `needs` alone treats a SKIPPED dependency as "not successful", and sonar
+    # is deliberately skipped on pull requests from forks (no secrets there).
+    # Without this condition those PRs would never run the e2e job at all.
+    # always() is required so this expression is evaluated even when a
+    # dependency did not succeed; the explicit result checks then decide.
+    if: >-
+      always() &&
+      needs.lint.result == 'success' &&
+      (needs.sonar.result == 'success' || needs.sonar.result == 'skipped')
     runs-on: ubuntu-latest
     # A hung `helm --wait` must not hold a runner open indefinitely.
     timeout-minutes: 25

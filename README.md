@@ -209,9 +209,11 @@ have to take this README's word for any of it.
 schemas with `kubeconform --strict`, and an assertion that `app-v1` / `app-v2`
 still render literally under a deliberately odd release name.
 
-**end-to-end** — on a clean `ubuntu-latest` runner: `make up`, then `make test`,
-then `make mtls-verify`, then `make down`. `make up` is run unmodified; that is
-the point of the job.
+**end-to-end** — runs only after `lint` and `static analysis` both pass. On a
+clean `ubuntu-latest` runner: `make up`, then `make test`, then `make mtls-verify`,
+then `make down`. `make up` is run unmodified; that is the point of the job.
+Gating it this way means a shell typo or a failed quality gate costs 30 seconds
+instead of six minutes and a cluster build.
 
 `make test` sends 300 requests and asserts that both versions are reachable and
 that v1 receives more than v2. It deliberately does **not** assert exactly
